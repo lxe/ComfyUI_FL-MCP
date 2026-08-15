@@ -26,6 +26,15 @@ from version import (
 )
 
 
+def _backend_python(project_root: Path) -> str:
+    """Prefer FL-MCP's private Python 3.12 environment over ComfyUI's env."""
+    override = os.getenv("FL_MCP_BACKEND_PYTHON", "").strip()
+    if override and Path(override).is_file():
+        return override
+    local_python = project_root / ".venv" / "bin" / "python"
+    return str(local_python) if local_python.is_file() else sys.executable
+
+
 class ServerRunner:
     """Manages the ComfyUI FL-MCP FastAPI bridge server.
     
@@ -342,7 +351,7 @@ class ServerRunner:
         # Create launcher
         launcher = TerminalLauncher(
             backend_dir=self.backend_dir,
-            python_exe=sys.executable,
+            python_exe=_backend_python(self.backend_dir.parent),
             port=self.port,
         )
         
@@ -382,8 +391,8 @@ class ServerRunner:
             True if started successfully, False otherwise
         """
         try:
-            # Use same Python as ComfyUI
-            python_exe = sys.executable
+            # Keep the backend's MCP/chat dependencies out of ComfyUI's environment.
+            python_exe = _backend_python(self.backend_dir.parent)
             server_script = self.backend_dir / "server.py"
             
             if not server_script.exists():

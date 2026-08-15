@@ -27,6 +27,15 @@ LAUNCH_LOG = ROOT / "logs" / "fl_mcp_launcher.log"
 sys.path.insert(0, str(BACKEND_DIR))
 sys.path.insert(0, str(ROOT))
 
+
+def _backend_python() -> str:
+    """Keep FL-MCP's large service stack isolated from ComfyUI's Python env."""
+    override = os.getenv("FL_MCP_BACKEND_PYTHON", "").strip()
+    if override and Path(override).is_file():
+        return override
+    local_python = ROOT / ".venv" / "bin" / "python"
+    return str(local_python) if local_python.is_file() else sys.executable
+
 from backend.chat_image_preview import (  # noqa: E402
     ChatImagePreviewError,
     render_chat_image_preview,
@@ -147,7 +156,7 @@ def _start_daemon():
         log.write(f"FL-MCP daemon launcher start: {time.strftime('%Y-%m-%d %H:%M:%S')}\n")
         log.write(f"{'=' * 80}\n")
         proc = subprocess.Popen(
-            [sys.executable, str(ROOT / "mcp_daemon.py")],
+            [_backend_python(), str(ROOT / "mcp_daemon.py")],
             cwd=str(ROOT),
             env=env,
             stdin=subprocess.DEVNULL,

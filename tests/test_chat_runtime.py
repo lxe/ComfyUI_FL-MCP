@@ -1438,7 +1438,11 @@ async def test_codex_subscription_streams_ren_tools_and_persists_thread(
                 return SimpleNamespace(config=SimpleNamespace(
                     model_dump=lambda **_kwargs: {
                         "mcp_servers": {"other": {}},
-                        "plugins": {"example@plugin": {}},
+                        "plugins": {
+                            "example@plugin": {
+                                "mcp_servers": {"plugin-server": {"enabled": True}},
+                            },
+                        },
                     }
                 ))
             assert method == "mcpServerStatus/list"
@@ -1447,14 +1451,29 @@ async def test_codex_subscription_streams_ren_tools_and_persists_thread(
             ])
 
         async def thread_start(self, params):
+            assert params.config["features"]["computer_use"] is False
             assert params.config["features"]["hooks"] is False
+            assert params.config["features"]["plugins"] is False
             assert params.config["mcp_servers"]["other"]["enabled"] is False
             assert params.config["plugins"]["example@plugin"]["enabled"] is False
+            assert (
+                params.config["plugins"]["example@plugin"]["mcp_servers"]
+                ["plugin-server"]["enabled"]
+                is False
+            )
             assert params.config["mcp_servers"]["ren"]["enabled_tools"]
             return SimpleNamespace(thread=SimpleNamespace(id="codex-thread"))
 
     class FakeCodex:
         def __init__(self, config):
+            assert config.config_overrides == (
+                "features.apps=false",
+                "features.computer_use=false",
+                "features.plugins=false",
+                "features.remote_plugin=false",
+                'plugins={"computer-use@openai-bundled"={enabled=false,'
+                'mcp_servers={"computer-use"={enabled=false}}}}',
+            )
             assert config.env["OPENAI_API_KEY"] == ""
             assert config.env["CODEX_API_KEY"] == ""
             self._client = FakeClient()

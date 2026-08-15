@@ -2512,6 +2512,17 @@ class ChatRuntime:
             "CODEX_API_KEY": "",
         }
         config = CodexConfig(
+            # Codex 0.144.x initializes plugin MCP servers before applying a
+            # thread-scoped override. Disable their startup path at the
+            # app-server boundary; Ren is configured directly below.
+            config_overrides=(
+                "features.apps=false",
+                "features.computer_use=false",
+                "features.plugins=false",
+                "features.remote_plugin=false",
+                'plugins={"computer-use@openai-bundled"={enabled=false,'
+                'mcp_servers={"computer-use"={enabled=false}}}}',
+            ),
             cwd=str(PROJECT_ROOT),
             env=codex_environment,
             client_name="comfyui_fl_mcp",
@@ -2671,16 +2682,25 @@ class ChatRuntime:
                 if name != "ren"
             }
             isolated_mcp_servers["ren"] = ren_server
-            isolated_plugins = {
-                name: {"enabled": False}
-                for name in (effective_config.get("plugins") or {})
-            }
+            isolated_plugins = {}
+            for name, plugin_config in (effective_config.get("plugins") or {}).items():
+                plugin_override: dict[str, Any] = {"enabled": False}
+                if isinstance(plugin_config, dict):
+                    plugin_servers = plugin_config.get("mcp_servers")
+                    if isinstance(plugin_servers, dict):
+                        plugin_override["mcp_servers"] = {
+                            server_name: {"enabled": False}
+                            for server_name in plugin_servers
+                        }
+                isolated_plugins[name] = plugin_override
             thread_config = {
                 "features": {
                     "apps": False,
+                    "computer_use": False,
                     "goals": False,
                     "hooks": False,
                     "multi_agent": False,
+                    "plugins": False,
                     "remote_plugin": False,
                     "shell_snapshot": False,
                     "shell_tool": False,
@@ -2745,7 +2765,8 @@ class ChatRuntime:
             ]
             if unexpected_servers:
                 raise RuntimeError(
-                    "Codex tool isolation failed; unexpected MCP servers remained enabled."
+                    "Codex tool isolation failed; unexpected MCP servers remained enabled: "
+                    + ", ".join(sorted(unexpected_servers))
                 )
 
             turn = await thread.turn(
